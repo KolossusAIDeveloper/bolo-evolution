@@ -1,33 +1,25 @@
-# Evolution API bundled with PostgreSQL + supervisord in one container
+# Evolution API + PostgreSQL in one container
 FROM node:20-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install PostgreSQL 15, supervisor
+# Install PostgreSQL 15, supervisor, curl
 RUN apt-get update && apt-get install -y --no-install-recommends \
     postgresql postgresql-client \
     supervisor curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Evolution API globally
-RUN npm install -g @evolution-api/evolution-api@latest 2>/dev/null || true
-
-# If npm global install fails, pull from GitHub release
-RUN if ! command -v evolution-server >/dev/null 2>&1; then \
-      curl -fsSL https://github.com/EvolutionAPI/evolution-api/releases/latest/download/evolution-api.tar.gz \
-        -o /tmp/evo.tar.gz 2>/dev/null || true; \
-    fi
-
-WORKDIR /evolution
-
-# Use the official Docker image approach — copy from official image
+# Copy Evolution API from official image
 COPY --from=evoapicloud/evolution-api:latest /evolution /evolution
 
-# Postgres setup script
-RUN mkdir -p /docker-entrypoint-initdb.d /var/run/postgresql /var/log/supervisor
+# Confirm dist/main.js exists and show prisma schemas
+RUN echo "=== dist/main.js ===" && ls -lh /evolution/dist/main.js \
+    && echo "=== Prisma schemas ===" && find /evolution/prisma -name '*.prisma' 2>/dev/null || echo "none found"
+
+RUN mkdir -p /var/run/postgresql /var/log/supervisor
+
 COPY init-db.sh /init-db.sh
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /init-db.sh /entrypoint.sh
 
@@ -45,5 +37,8 @@ ENV SERVER_URL=https://bolo-evolution.kolossusai.cloud \
     PORT=8080
 
 EXPOSE 8080
+
+HEALTHCHECK --interval=20s --timeout=10s --start-period=120s --retries=5 \
+    CMD curl -sf http://localhost:8080/ || exit 1
 
 CMD ["/entrypoint.sh"]
