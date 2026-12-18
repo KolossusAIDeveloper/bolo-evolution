@@ -1,0 +1,11 @@
+name: Tests
+on: [push]
+jobs:
+  build-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Dockerfile exists
+        run: test -f Dockerfile
+      - name: Verify entrypoint exists
+        run: test -f entrypoint.sh
